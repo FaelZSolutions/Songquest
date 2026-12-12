@@ -1,4 +1,4 @@
-# Twitch Song Request
+# Songquest
 
 A macOS and Windows app. Viewers type `!ssr <song name or link>` in Twitch chat and
 the song is queued and played through YouTube (inside the app) or Spotify.

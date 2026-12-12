@@ -239,7 +239,7 @@ function createWindow() {
     height: 760,
     minWidth: 800,
     minHeight: 560,
-    title: 'Twitch Song Request',
+    title: 'Songquest',
     backgroundColor: '#111114',
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),

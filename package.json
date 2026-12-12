@@ -1,6 +1,6 @@
 {
-  "name": "twitch-song-request",
-  "productName": "Twitch Song Request",
+  "name": "songquest",
+  "productName": "Songquest",
   "version": "0.1.0",
   "description": "Plays !ssr song requests from Twitch chat on YouTube or Spotify",
   "main": "src/main/main.js",
@@ -12,7 +12,7 @@
     "dist:win": "electron-builder --win"
   },
   "build": {
-    "appId": "local.twitchsongrequest.app",
+    "appId": "local.songquest.app",
     "files": [
       "src/**/*",
       "package.json"
