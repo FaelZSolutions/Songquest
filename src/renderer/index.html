@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy"
+    content="default-src 'self'; script-src 'self' https://www.youtube.com https://s.ytimg.com; frame-src https://www.youtube.com">
+  <title>Twitch Song Request</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header>
+    <h1>Song Requests</h1>
+    <form id="twitch">
+      <input id="channel" placeholder="Twitch channel name" autocomplete="off">
+      <button>Connect</button>
+    </form>
+    <span id="status"></span>
+  </header>
+  <main>
+    <section>
+      <div id="video"><div id="yt"></div></div>
+      <div class="card">
+        <h2>Now playing</h2>
+        <p id="now">Nothing yet</p>
+        <button id="toggle">Play / Pause</button>
+        <button id="skip">Skip</button>
+      </div>
+      <div class="card">
+        <h2>Queue <button id="clear" class="small">Clear</button></h2>
+        <form id="add">
+          <input id="song" placeholder="Add a song name or link" autocomplete="off">
+          <button>Add</button>
+        </form>
+        <ol id="queue"></ol>
+      </div>
+    </section>
+    <aside>
+      <form id="settings" class="card">
+        <h2>Settings</h2>
+        <label>Search song names on
+          <select name="provider"><option value="youtube">YouTube</option><option value="spotify">Spotify</option></select>
+        </label>
+        <label>Who can request
+          <select name="whoCanRequest">
+            <option value="everyone">Everyone</option><option value="subs">Subscribers, VIPs, mods</option>
+            <option value="vips">VIPs and mods</option><option value="mods">Mods only</option>
+          </select>
+        </label>
+        <label>Songs per viewer <input type="number" name="maxPerUser" min="1" max="50"></label>
+        <label>Queue size <input type="number" name="maxQueue" min="1" max="500"></label>
+        <label>Longest song (minutes) <input type="number" name="maxMinutes" min="1" max="600"></label>
+        <label>Cooldown (seconds) <input type="number" name="cooldownSec" min="0" max="3600"></label>
+        <label class="row"><input type="checkbox" name="allowExplicit"> Allow explicit Spotify tracks</label>
+        <label>YouTube API key <input type="password" name="youtubeApiKey" autocomplete="off"></label>
+        <label>Spotify Client ID <input name="spotifyClientId" autocomplete="off"></label>
+        <p class="hint">Spotify redirect URI: <code id="redirect"></code></p>
+        <button>Save</button>
+        <button type="button" id="spotify">Connect Spotify</button>
+      </form>
+      <div class="card"><h2>Activity</h2><ul id="logs"></ul></div>
+    </aside>
+  </main>
+  <script src="/app.js"></script>
+</body>
+</html>

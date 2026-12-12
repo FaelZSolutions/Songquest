@@ -1,0 +1,206 @@
+'use strict';
+const fs = require('node:fs');
+const http = require('node:http');
+const path = require('node:path');
+const { app, BrowserWindow, ipcMain, shell, dialog } = require('electron');
+const { parseCommand, parseRequest } = require('./command');
+const { TwitchChat } = require('./twitch');
+const { SongQueue } = require('./queue');
+const { YouTube } = require('./youtube');
+const { Spotify } = require('./spotify');
+const { Settings } = require('./settings');
+const { Player } = require('./player');
+
+// Fixed port: it is part of the Spotify redirect URI each user registers.
+const PORT = 8898;
+// The window must use "localhost": YouTube refuses most music videos on a bare IP.
+const ORIGIN = `http://localhost:${PORT}`;
+// Spotify is the opposite: it only accepts the IP in redirect URIs.
+const REDIRECT_URI = `http://127.0.0.1:${PORT}/callback`;
+const HOSTS = [`localhost:${PORT}`, `127.0.0.1:${PORT}`];
+const RENDERER = path.join(__dirname, '..', 'renderer');
+const PAGES = {
+  '/': ['index.html', 'text/html'],
+  '/app.js': ['app.js', 'text/javascript'],
+  '/style.css': ['style.css', 'text/css'],
+};
+
+let win;
+let settings;
+let spotify;
+let queue;
+let player;
+let youtube;
+const chat = new TwitchChat();
+const logs = [];
+let twitchStatus = 'Not connected';
+
+function send(channel, data) {
+  if (win && !win.isDestroyed()) win.webContents.send(channel, data);
+}
+
+function publicState() {
+  const { spotifyRefreshToken, ...visible } = settings.values;
+  return {
+    settings: visible,
+    spotifyConnected: spotify.connected,
+    redirectUri: REDIRECT_URI,
+    twitchStatus,
+    current: queue.current,
+    queue: queue.items,
+    paused: player.paused,
+    logs,
+  };
+}
+
+const changed = () => send('state', publicState());
+
+function log(text) {
+  logs.unshift({ time: new Date().toLocaleTimeString(), text });
+  logs.length = Math.min(logs.length, 100);
+  changed();
+}
+
+async function handleRequest(arg, user) {
+  if (!arg) return;
+  const denied = queue.checkUser(user);
+  if (denied) return log(`${user.name}: ${denied}`);
+  queue.touch(user);
+  try {
+    const request = parseRequest(arg);
+    const provider = request.provider || settings.values.provider;
+    const track = await (provider === 'spotify' ? spotify : youtube).resolve(request);
+    if (track.explicit && !settings.values.allowExplicit && !user.broadcaster) {
+      return log(`${user.name}: explicit songs are turned off`);
+    }
+    const { item, error } = queue.add(track, user);
+    if (error) return log(`${user.name}: ${error}`);
+    log(`${user.name} added "${item.title}"`);
+    player.kick();
+  } catch (err) {
+    log(`${user.name}: ${err.message}`);
+  }
+}
+
+chat.on('status', (status) => { twitchStatus = status; changed(); });
+chat.on('message', (msg) => {
+  const command = parseCommand(msg.text);
+  if (!command) return;
+  if (command.name === 'ssr') handleRequest(command.arg, msg);
+  else if (command.name === 'skip' && msg.mod && queue.current) {
+    log(`${msg.name} skipped "${queue.current.title}"`);
+    player.next();
+  }
+});
+
+async function serve(req, res) {
+  // Reject other hostnames (DNS rebinding).
+  if (!HOSTS.includes(req.headers.host)) return res.writeHead(403).end();
+  const url = new URL(req.url, ORIGIN);
+  if (url.pathname === '/callback') {
+    let message = 'Spotify connected. You can close this tab.';
+    try {
+      await spotify.finishAuth(url.searchParams);
+      log('Spotify connected');
+    } catch (err) {
+      message = 'Spotify connection failed. Check the app for details.';
+      log(err.message);
+    }
+    return res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' }).end(message);
+  }
+  const page = PAGES[url.pathname];
+  if (!page) return res.writeHead(404).end();
+  res.writeHead(200, {
+    'Content-Type': `${page[1]}; charset=utf-8`,
+    // YouTube refuses to play (error 153) without a referrer.
+    'Referrer-Policy': 'strict-origin-when-cross-origin',
+  }).end(fs.readFileSync(path.join(RENDERER, page[0])));
+}
+
+/** "localhost" can mean IPv4 or IPv6, so hold the port on both. */
+function startServer() {
+  const listen = (host) => new Promise((resolve, reject) => {
+    const server = http.createServer(serve);
+    server.once('error', (err) => (err.code === 'EADDRNOTAVAIL' ? resolve() : reject(err)));
+    server.listen(PORT, host, resolve);
+  });
+  return Promise.all([listen('127.0.0.1'), listen('::1')]);
+}
+
+function registerIpc() {
+  const handle = (name, fn) => ipcMain.handle(name, (event, ...args) => {
+    if (!event.senderFrame?.url.startsWith(`${ORIGIN}/`)) return null;
+    return fn(...args);
+  });
+  handle('state', publicState);
+  handle('save', (patch) => {
+    const { spotifyRefreshToken, ...allowed } = patch;
+    const oldClient = settings.values.spotifyClientId;
+    settings.update(allowed);
+    if (settings.values.spotifyClientId !== oldClient) spotify.disconnect();
+    changed();
+  });
+  handle('twitch-connect', (channel) => { settings.update({ channel }); chat.connect(channel); });
+  handle('spotify-connect', () => {
+    try { shell.openExternal(spotify.authUrl()); } catch (err) { log(err.message); }
+  });
+  handle('spotify-disconnect', () => { spotify.disconnect(); changed(); });
+  handle('add', (text) => handleRequest(String(text).trim(), {
+    login: '', name: 'You', broadcaster: true, mod: true, sub: true, vip: true,
+  }));
+  handle('toggle', () => player.toggle());
+  handle('skip', () => player.next());
+  handle('remove', (id) => { queue.remove(id); changed(); });
+  handle('clear', () => { queue.clear(); changed(); });
+  handle('youtube-event', (event) => player.youtubeEvent(event, settings.values.maxMinutes * 60000));
+}
+
+function createWindow() {
+  win = new BrowserWindow({
+    width: 1100,
+    height: 760,
+    minWidth: 800,
+    minHeight: 560,
+    title: 'Twitch Song Request',
+    backgroundColor: '#111114',
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      autoplayPolicy: 'no-user-gesture-required',
+      backgroundThrottling: false, // keep playing while minimised
+    },
+  });
+  win.setMenuBarVisibility(false);
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (url.startsWith('https://')) shell.openExternal(url);
+    return { action: 'deny' };
+  });
+  win.webContents.on('will-navigate', (e) => e.preventDefault());
+  win.loadURL(`${ORIGIN}/`);
+}
+
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  app.on('second-instance', () => { win?.restore(); win?.focus(); });
+  app.whenReady().then(async () => {
+    settings = new Settings();
+    spotify = new Spotify({
+      getClientId: () => settings.values.spotifyClientId,
+      getRefreshToken: () => settings.values.spotifyRefreshToken,
+      setRefreshToken: (t) => settings.update({ spotifyRefreshToken: t }),
+    }, REDIRECT_URI);
+    youtube = new YouTube(() => settings.values.youtubeApiKey);
+    queue = new SongQueue(() => settings.values);
+    player = new Player({ queue, spotify, log, changed, sendYouTube: (cmd) => send('youtube', cmd) });
+    try {
+      await startServer();
+    } catch (err) {
+      dialog.showErrorBox('Cannot start', `Port ${PORT} is in use by another program.\n${err.message}`);
+      return app.quit();
+    }
+    registerIpc();
+    createWindow();
+    if (settings.values.channel) chat.connect(settings.values.channel);
+  });
+  app.on('window-all-closed', () => { chat.disconnect(); app.quit(); });
+}
