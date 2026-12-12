@@ -81,3 +81,101 @@ test('plays songs in order and ignores stale player events', async () => {
   assert.strictEqual(q.current.key, 'b');
   assert.deepStrictEqual(sent.filter((c) => c.action === 'load').map((c) => c.key), ['a', 'b']);
 });
+
+const { findTrack } = require('../src/main/find');
+const { Claude } = require('../src/main/claude');
+
+const results = [track('loop', { durationMs: 3600000 }), track('cover'), track('official')];
+const source = { resolve: async () => track('plain'), search: async () => results };
+const find = (claude) => findTrack({
+  source, claude, query: 'shrek song', allowed: (t) => t.durationMs < 600000, note() {},
+});
+
+test('Claude picks among acceptable results only', async () => {
+  let offered;
+  const got = await find({ interpret: async () => 'smash mouth all star', pick: async (_q, t) => { offered = t; return 1; } });
+  assert.strictEqual(got.key, 'official');
+  assert.deepStrictEqual(offered.map((t) => t.key), ['cover', 'official']);
+});
+
+test('falls back to plain search when Claude fails', async () => {
+  const fail = async () => { throw new Error('offline'); };
+  assert.strictEqual((await find(null)).key, 'plain');
+  assert.strictEqual((await find({ interpret: fail })).key, 'plain');
+  assert.strictEqual((await find({ interpret: async () => 'x', pick: fail })).key, 'cover');
+  await assert.rejects(find({ interpret: async () => 'x', pick: async () => -1 }), /no good match/);
+});
+
+test('builds valid Claude requests and rejects bad answers', async () => {
+  const sent = [];
+  let reply = { search: 'all star' };
+  const client = { beta: { messages: { create: async (body) => {
+    sent.push(body);
+    return { stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify(reply) }] };
+  } } } };
+  let model = 'claude-opus-5-5';
+  const claude = new Claude(() => ({ claudeModel: model }), client);
+  assert.strictEqual(await claude.interpret('shrek'), 'all star');
+  assert.strictEqual(sent[0].fallbacks, 'default');
+  model = 'claude-haiku-5-5';
+  reply = { best: 7 };
+  await assert.rejects(claude.pick('shrek', results), /does not exist/);
+  assert.strictEqual(sent[1].model, 'claude-haiku-5-5');
+  assert.strictEqual(sent[1].fallbacks, undefined);
+});
+
+const { addedMessage, inOrder } = require('../src/main/reply');
+const { TwitchChat } = require('../src/main/twitch');
+const { TwitchAuth } = require('../src/main/twitch-auth');
+
+test('keeps request order when lookups finish out of order', async () => {
+  const next = inOrder();
+  const added = [];
+  const lookup = (name, ms, fails) => next(() => new Promise((res, rej) => setTimeout(() => (fails ? rej : res)(name), ms)))
+    .then((v) => added.push(v), () => added.push(`${name} failed`));
+  await Promise.all([lookup('first', 30), lookup('second', 1, true), lookup('third', 5)]);
+  assert.deepStrictEqual(added, ['first', 'second failed', 'third']);
+});
+
+test('replies in chat only when logged in, without allowing injection', () => {
+  const chat = new TwitchChat();
+  const sent = [];
+  Object.assign(chat, { channel: 'chan', ws: { readyState: 1, send: (l) => sent.push(l) } });
+  assert.strictEqual(chat.say('hi'), false);
+  chat.canSend = true;
+  chat.say('added "x\r\nPRIVMSG #other :spam"', 'abc-123');
+  assert.strictEqual(sent[0], '@reply-parent-msg-id=abc-123 PRIVMSG #chan :added "x PRIVMSG #other :spam"');
+  for (let i = 0; i < 30; i++) chat.say('again');
+  assert.strictEqual(sent.length, 18);
+  assert.strictEqual(addedMessage({ provider: 'youtube', title: 'T', artist: 'A', requester: 'Bob' }, 2), '@Bob added "T" to the queue (#2)');
+  assert.match(addedMessage({ provider: 'spotify', title: 'T', artist: 'A', requester: 'Bob' }, 0), /"T by A" and it is playing now/);
+});
+
+test('logs in with a device code and refreshes an expired token', async () => {
+  let refresh = '';
+  let valid = true;
+  const replies = [
+    [200, { device_code: 'd', user_code: 'ABCD', verification_uri: 'u', expires_in: 60, interval: 1 }],
+    [400, { message: 'authorization_pending' }],
+    [200, { access_token: 'a1', refresh_token: 'r1' }],
+  ];
+  const fetchFn = async (url) => {
+    const [status, body] = url.endsWith('/validate') ? [valid ? 200 : 401, { login: 'bob' }] : replies.shift();
+    valid = true;
+    return { ok: status === 200, status, json: async () => body };
+  };
+  const auth = new TwitchAuth({ getClientId: () => 'id', getRefreshToken: () => refresh, setRefreshToken: (t) => { refresh = t; } },
+    { fetchFn, sleep: async () => {} });
+  const { userCode, done } = await auth.startLogin();
+  assert.strictEqual(userCode, 'ABCD');
+  assert.strictEqual(await done, true);
+  assert.deepStrictEqual(await auth.credentials(), { login: 'bob', token: 'a1' });
+  valid = false;
+  replies.push([200, { access_token: 'a2', refresh_token: 'r2' }]);
+  assert.deepStrictEqual(await auth.credentials(), { login: 'bob', token: 'a2' });
+  assert.strictEqual(refresh, 'r2');
+  auth.access = null;
+  replies.push([400, { message: 'Invalid refresh token' }]);
+  await assert.rejects(auth.credentials(), /log in again/);
+  assert.strictEqual(auth.loggedIn, false);
+});

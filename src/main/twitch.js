@@ -31,6 +31,7 @@ function toMessage({ tags, prefix, params }) {
   const login = prefix.split('!')[0];
   const broadcaster = badges.includes('broadcaster');
   return {
+    id: tags.id || '',
     login,
     name: tags['display-name'] || login,
     text: params[1] || '',
@@ -41,8 +42,31 @@ function toMessage({ tags, prefix, params }) {
   };
 }
 
-/** Read-only, anonymous Twitch chat connection (no login needed). */
+/**
+ * Twitch chat connection. Anonymous and read-only by default; if getCredentials()
+ * returns { login, token } it logs in as that user and can send messages.
+ */
 class TwitchChat extends EventEmitter {
+  constructor(getCredentials = async () => null) {
+    super();
+    this.getCredentials = getCredentials;
+    this.sent = [];
+  }
+
+  /** Sends a chat message, staying under Twitch's limit of 20 per 30 seconds. */
+  say(text, replyTo) {
+    if (!this.canSend || this.ws?.readyState !== 1) return false;
+    const now = Date.now();
+    this.sent = this.sent.filter((t) => now - t < 30000);
+    if (this.sent.length >= 18) return false;
+    this.sent.push(now);
+    // A newline would let a song title inject a second IRC command.
+    const clean = String(text).replace(/[\r\n\0]+/g, ' ').slice(0, 450);
+    const tag = /^[\w-]+$/.test(replyTo || '') ? `@reply-parent-msg-id=${replyTo} ` : '';
+    this.ws.send(`${tag}PRIVMSG #${this.channel} :${clean}`);
+    return true;
+  }
+
   connect(channel) {
     this.disconnect();
     this.channel = String(channel).trim().replace(/^.*twitch\.tv\//i, '').replace(/^[#@]/, '').toLowerCase();
@@ -59,9 +83,19 @@ class TwitchChat extends EventEmitter {
     const ws = new WebSocket('wss://irc-ws.chat.twitch.tv:443');
     this.ws = ws;
     this.lastData = Date.now();
-    ws.onopen = () => {
+    this.canSend = false;
+    ws.onopen = async () => {
+      let user = null;
+      try {
+        user = await this.getCredentials();
+      } catch (err) {
+        this.emit('problem', `${err.message}. Reading chat without replies.`);
+      }
+      if (ws !== this.ws || ws.readyState !== 1) return;
+      this.user = user;
       ws.send('CAP REQ :twitch.tv/tags twitch.tv/commands');
-      ws.send(`NICK justinfan${10000 + Math.floor(Math.random() * 80000)}`);
+      if (user) ws.send(`PASS oauth:${user.token}`);
+      ws.send(`NICK ${user ? user.login : `justinfan${10000 + Math.floor(Math.random() * 80000)}`}`);
       ws.send(`JOIN #${this.channel}`);
     };
     ws.onmessage = (ev) => {
@@ -84,7 +118,10 @@ class TwitchChat extends EventEmitter {
     else if (msg.command === 'RECONNECT') this.reconnect(this.ws);
     else if (msg.command === 'ROOMSTATE') {
       this.retry = 1000;
-      this.emit('status', `Connected to #${this.channel}`);
+      this.canSend = !!this.user;
+      this.emit('status', `Connected to #${this.channel}${this.user ? ` as ${this.user.login}` : ''}`);
+    } else if (msg.command === 'NOTICE' && (/^msg_/.test(msg.tags['msg-id'] || '') || /authentication failed/i.test(msg.params[1]))) {
+      this.emit('problem', `Twitch: ${msg.params[1]}`);
     } else if (msg.command === 'PRIVMSG') this.emit('message', toMessage(msg));
   }
 
@@ -101,6 +138,7 @@ class TwitchChat extends EventEmitter {
     clearInterval(this.watchdog);
     const ws = this.ws;
     this.ws = null;
+    this.canSend = false;
     if (ws) ws.close();
   }
 }

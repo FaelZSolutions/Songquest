@@ -2,7 +2,7 @@
 const fs = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
-const { app, BrowserWindow, ipcMain, shell, dialog } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, dialog, Menu } = require('electron');
 const { parseCommand, parseRequest } = require('./command');
 const { TwitchChat } = require('./twitch');
 const { SongQueue } = require('./queue');
@@ -10,6 +10,10 @@ const { YouTube } = require('./youtube');
 const { Spotify } = require('./spotify');
 const { Settings } = require('./settings');
 const { Player } = require('./player');
+const { Claude } = require('./claude');
+const { findTrack } = require('./find');
+const { TwitchAuth } = require('./twitch-auth');
+const { addedMessage, inOrder } = require('./reply');
 
 // Fixed port: it is part of the Spotify redirect URI each user registers.
 const PORT = 8898;
@@ -31,7 +35,11 @@ let spotify;
 let queue;
 let player;
 let youtube;
-const chat = new TwitchChat();
+let claude;
+let twitch;
+let loginCode = '';
+const chat = new TwitchChat(() => twitch.credentials());
+const nextInLine = inOrder();
 const logs = [];
 let twitchStatus = 'Not connected';
 
@@ -40,10 +48,13 @@ function send(channel, data) {
 }
 
 function publicState() {
-  const { spotifyRefreshToken, ...visible } = settings.values;
+  const { spotifyRefreshToken, twitchRefreshToken, ...visible } = settings.values;
   return {
     settings: visible,
     spotifyConnected: spotify.connected,
+    twitchLoggedIn: twitch.loggedIn,
+    twitchLogin: twitch.login,
+    loginCode,
     redirectUri: REDIRECT_URI,
     twitchStatus,
     current: queue.current,
@@ -67,21 +78,84 @@ async function handleRequest(arg, user) {
   if (denied) return log(`${user.name}: ${denied}`);
   queue.touch(user);
   try {
-    const request = parseRequest(arg);
-    const provider = request.provider || settings.values.provider;
-    const track = await (provider === 'spotify' ? spotify : youtube).resolve(request);
+    // Lookups run at the same time, but songs join the queue in the order they were asked for.
+    const track = await nextInLine(() => lookUp(arg, user));
     if (track.explicit && !settings.values.allowExplicit && !user.broadcaster) {
       return log(`${user.name}: explicit songs are turned off`);
     }
     const { item, error } = queue.add(track, user);
     if (error) return log(`${user.name}: ${error}`);
     log(`${user.name} added "${item.title}"`);
+    announce(item, user);
     player.kick();
   } catch (err) {
     log(`${user.name}: ${err.message}`);
   }
 }
 
+function announce(item, user) {
+  if (!settings.values.chatReplies || !user.login) return; // no login: added inside the app
+  const position = queue.current ? queue.items.indexOf(item) + 1 : 0;
+  chat.say(addedMessage(item, position), user.id);
+}
+
+async function lookUp(arg, user) {
+  const request = parseRequest(arg);
+  const provider = request.provider || settings.values.provider;
+  const source = provider === 'spotify' ? spotify : youtube;
+  const { useClaude, allowExplicit, maxMinutes } = settings.values;
+  // Links already name the exact song, so only song names go through Claude.
+  return request.id ? await source.resolve(request) : await findTrack({
+    source,
+    query: request.query,
+    claude: useClaude ? claude : null,
+    allowed: (t) => user.broadcaster || (t.durationMs <= maxMinutes * 60000 && (allowExplicit || !t.explicit)),
+    note: log,
+  });
+}
+
+async function twitchLogin() {
+  try {
+    const { userCode, url, done } = await twitch.startLogin();
+    loginCode = userCode;
+    changed();
+    if (url.startsWith('https://www.twitch.tv/')) shell.openExternal(url);
+    if (!(await done)) return;
+    const { login } = await twitch.credentials();
+    loginCode = '';
+    log(`Logged in to Twitch as ${login}`);
+    if (!settings.values.channel) settings.update({ channel: login });
+    chat.connect(settings.values.channel);
+  } catch (err) {
+    loginCode = '';
+    log(err.message);
+  }
+}
+
+function twitchLogout() {
+  twitch.logout();
+  loginCode = '';
+  if (settings.values.channel) chat.connect(settings.values.channel);
+  changed();
+}
+
+function createMenu() {
+  const openSettings = {
+    label: 'Settings…', accelerator: 'CmdOrCtrl+,', click: () => send('open-settings'),
+  };
+  const mac = process.platform === 'darwin';
+  Menu.setApplicationMenu(Menu.buildFromTemplate([
+    ...(mac ? [{
+      label: app.name,
+      submenu: [{ role: 'about' }, { type: 'separator' }, openSettings, { type: 'separator' },
+        { role: 'hide' }, { role: 'hideOthers' }, { type: 'separator' }, { role: 'quit' }],
+    }] : [{ label: 'File', submenu: [openSettings, { role: 'quit' }] }]),
+    { role: 'editMenu' }, // needed for copy and paste
+    { role: 'windowMenu' },
+  ]));
+}
+
+chat.on('problem', log);
 chat.on('status', (status) => { twitchStatus = status; changed(); });
 chat.on('message', (msg) => {
   const command = parseCommand(msg.text);
@@ -134,13 +208,17 @@ function registerIpc() {
   });
   handle('state', publicState);
   handle('save', (patch) => {
-    const { spotifyRefreshToken, ...allowed } = patch;
+    const { spotifyRefreshToken, twitchRefreshToken, ...allowed } = patch;
     const oldClient = settings.values.spotifyClientId;
+    const oldTwitch = settings.values.twitchClientId;
     settings.update(allowed);
     if (settings.values.spotifyClientId !== oldClient) spotify.disconnect();
+    if (settings.values.twitchClientId !== oldTwitch) twitchLogout(); // tokens belong to the old app
     changed();
   });
   handle('twitch-connect', (channel) => { settings.update({ channel }); chat.connect(channel); });
+  handle('twitch-login', twitchLogin);
+  handle('twitch-logout', twitchLogout);
   handle('spotify-connect', () => {
     try { shell.openExternal(spotify.authUrl()); } catch (err) { log(err.message); }
   });
@@ -189,8 +267,14 @@ if (!app.requestSingleInstanceLock()) {
       getRefreshToken: () => settings.values.spotifyRefreshToken,
       setRefreshToken: (t) => settings.update({ spotifyRefreshToken: t }),
     }, REDIRECT_URI);
+    twitch = new TwitchAuth({
+      getClientId: () => settings.values.twitchClientId,
+      getRefreshToken: () => settings.values.twitchRefreshToken,
+      setRefreshToken: (t) => settings.update({ twitchRefreshToken: t }),
+    });
     youtube = new YouTube(() => settings.values.youtubeApiKey);
     queue = new SongQueue(() => settings.values);
+    claude = new Claude(() => settings.values);
     player = new Player({ queue, spotify, log, changed, sendYouTube: (cmd) => send('youtube', cmd) });
     try {
       await startServer();
@@ -199,8 +283,11 @@ if (!app.requestSingleInstanceLock()) {
       return app.quit();
     }
     registerIpc();
+    createMenu();
     createWindow();
     if (settings.values.channel) chat.connect(settings.values.channel);
+    // Twitch asks apps to check their token every hour.
+    setInterval(() => twitch.credentials().catch((err) => log(err.message)), 3600000);
   });
   app.on('window-all-closed', () => { chat.disconnect(); app.quit(); });
 }

@@ -13,6 +13,16 @@ function parseDuration(iso) {
 const ENTITIES = { '&amp;': '&', '&quot;': '"', '&#39;': "'", '&lt;': '<', '&gt;': '>' };
 const decode = (s) => s.replace(/&(amp|quot|#39|lt|gt);/g, (e) => ENTITIES[e]);
 
+const playable = (v) => !!v && v.status.embeddable && v.snippet.liveBroadcastContent === 'none';
+
+const toTrack = (video) => ({
+  provider: 'youtube',
+  key: video.id,
+  title: decode(video.snippet.title),
+  artist: decode(video.snippet.channelTitle),
+  durationMs: parseDuration(video.contentDetails.duration),
+});
+
 class YouTube {
   constructor(getKey) {
     this.getKey = getKey;
@@ -34,17 +44,30 @@ class YouTube {
 
   async resolve({ id, query }) {
     if (id) return this.byId(id);
+    const [track] = await this.search(query);
+    if (!track) throw new Error(`nothing found on YouTube for "${query}"`);
+    return track;
+  }
+
+  /** Playable videos for a song name, best first. */
+  async search(query) {
     if (!this.getKey()) throw new Error('Add a YouTube API key in Settings to search by name (links work without one)');
     const cacheKey = query.toLowerCase();
     if (!this.cache.has(cacheKey)) {
       const body = await this.api('search', {
-        part: 'snippet', type: 'video', videoEmbeddable: 'true', maxResults: '1', q: query,
+        part: 'snippet', type: 'video', videoEmbeddable: 'true', maxResults: '5', q: query,
       });
-      const found = body.items?.[0]?.id?.videoId;
-      if (!found) throw new Error(`nothing found on YouTube for "${query}"`);
-      this.cache.set(cacheKey, found);
+      const ids = (body.items || []).map((i) => i.id.videoId).filter(Boolean);
+      if (!ids.length) return [];
+      this.cache.set(cacheKey, ids);
     }
-    return this.byId(this.cache.get(cacheKey));
+    const ids = this.cache.get(cacheKey);
+    const videos = await this.videos(ids.join(','));
+    return ids.map((id) => videos.find((v) => v.id === id)).filter(playable).map(toTrack);
+  }
+
+  async videos(id) {
+    return (await this.api('videos', { part: 'snippet,contentDetails,status', id })).items || [];
   }
 
   async byId(id) {
@@ -57,16 +80,10 @@ class YouTube {
       const body = await res.json();
       return { ...track, title: body.title, artist: body.author_name };
     }
-    const body = await this.api('videos', { part: 'snippet,contentDetails,status', id });
-    const video = body.items?.[0];
-    if (!video || !video.status.embeddable) throw new Error('that video is unavailable or cannot be embedded');
-    if (video.snippet.liveBroadcastContent !== 'none') throw new Error('live streams cannot be requested');
-    return {
-      ...track,
-      title: decode(video.snippet.title),
-      artist: decode(video.snippet.channelTitle),
-      durationMs: parseDuration(video.contentDetails.duration),
-    };
+    const [video] = await this.videos(id);
+    if (video && video.snippet.liveBroadcastContent !== 'none') throw new Error('live streams cannot be requested');
+    if (!playable(video)) throw new Error('that video is unavailable or cannot be embedded');
+    return toTrack(video);
   }
 }
 

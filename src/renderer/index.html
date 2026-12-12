@@ -15,6 +15,7 @@
       <button>Connect</button>
     </form>
     <span id="status"></span>
+    <button type="button" id="open-settings">⚙ Settings</button>
   </header>
   <main>
     <section>
@@ -35,11 +36,21 @@
       </div>
     </section>
     <aside>
-      <form id="settings" class="card">
-        <h2>Settings</h2>
-        <label>Search song names on
-          <select name="provider"><option value="youtube">YouTube</option><option value="spotify">Spotify</option></select>
-        </label>
+      <div class="card"><h2>Activity</h2><ul id="logs"></ul></div>
+    </aside>
+  </main>
+  <dialog id="dialog">
+    <form id="settings">
+      <h2>Settings</h2>
+      <fieldset>
+        <legend>Twitch bot</legend>
+        <label>Twitch Client ID <input name="twitchClientId" autocomplete="off"></label>
+        <p id="account" class="hint"></p>
+        <button type="button" id="twitch-login">Log in with Twitch</button>
+        <label class="row"><input type="checkbox" name="chatReplies"> Reply in chat when a song is added</label>
+      </fieldset>
+      <fieldset>
+        <legend>Requests</legend>
         <label>Who can request
           <select name="whoCanRequest">
             <option value="everyone">Everyone</option><option value="subs">Subscribers, VIPs, mods</option>
@@ -51,15 +62,37 @@
         <label>Longest song (minutes) <input type="number" name="maxMinutes" min="1" max="600"></label>
         <label>Cooldown (seconds) <input type="number" name="cooldownSec" min="0" max="3600"></label>
         <label class="row"><input type="checkbox" name="allowExplicit"> Allow explicit Spotify tracks</label>
+      </fieldset>
+      <fieldset>
+        <legend>Music</legend>
+        <label>Search song names on
+          <select name="provider"><option value="youtube">YouTube</option><option value="spotify">Spotify</option></select>
+        </label>
         <label>YouTube API key <input type="password" name="youtubeApiKey" autocomplete="off"></label>
         <label>Spotify Client ID <input name="spotifyClientId" autocomplete="off"></label>
         <p class="hint">Spotify redirect URI: <code id="redirect"></code></p>
-        <button>Save</button>
         <button type="button" id="spotify">Connect Spotify</button>
-      </form>
-      <div class="card"><h2>Activity</h2><ul id="logs"></ul></div>
-    </aside>
-  </main>
+      </fieldset>
+      <fieldset>
+        <legend>AI search</legend>
+        <label class="row"><input type="checkbox" name="useClaude"> Enable AI search (Claude)</label>
+        <div id="ai" hidden>
+          <label>Claude model
+            <select name="claudeModel">
+              <option value="claude-opus-5-5">Opus 5.5 (most capable)</option>
+              <option value="claude-haiku-5-5">Haiku 5.5 (faster, much cheaper)</option>
+            </select>
+          </label>
+          <label>Anthropic API key <input type="password" name="anthropicApiKey" autocomplete="off"></label>
+          <p class="hint">Billed to your Anthropic account.</p>
+        </div>
+      </fieldset>
+      <div class="actions">
+        <button type="button" id="cancel" class="plain">Cancel</button>
+        <button>Save</button>
+      </div>
+    </form>
+  </dialog>
   <script src="/app.js"></script>
 </body>
 </html>

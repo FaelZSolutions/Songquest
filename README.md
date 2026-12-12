@@ -12,6 +12,17 @@ the song is queued and played through YouTube (inside the app) or Spotify.
 
 **Twitch:** type your channel name and press Connect. No login or key is needed.
 
+All other options are under **Settings** (the gear button, or Cmd/Ctrl + `,`).
+
+**Chat replies** (optional): the app can answer a request with the song it queued.
+
+1. In the [Twitch developer console](https://dev.twitch.tv/console/apps), register an application.
+   Set **Client Type** to **Public** and the OAuth Redirect URL to `http://localhost`.
+2. Paste its Client ID into Settings, then press **Log in with Twitch** and approve in the browser.
+
+Replies are sent from the account you log in with. Log in with a separate bot account if
+you don't want them under your own name. Twitch ends the login after 30 days without use.
+
 **YouTube:** YouTube links work with no setup. To search by song name:
 
 1. In [Google Cloud Console](https://console.cloud.google.com/), create a project.
@@ -30,6 +41,17 @@ Google's default free quota allows only about 100 searches a day.
 Spotify requests take over whatever Spotify is currently playing.
 Turn off Autoplay in Spotify to avoid a moment of other music between songs.
 
+**Claude** (optional, billed to your Anthropic account):
+
+Claude turns loose requests ("that song from Shrek", misspellings, lyrics) into a proper search,
+then picks the best of up to five results, avoiding covers and hour-long loops.
+
+1. Sign in with `ant auth login`, or create an API key in the [Claude Console](https://platform.claude.com/) and paste it into Settings.
+2. In Settings, tick **Enable AI search (Claude)**, choose a model, and Save. It is off by default.
+
+Each song-name request makes two Claude calls; links skip Claude. If Claude is unreachable,
+the app uses plain search. Only the request text and result titles are sent, not viewer names.
+
 ## Chat commands
 
 | Command | Who | Does |
@@ -37,7 +59,11 @@ Turn off Autoplay in Spotify to avoid a moment of other music between songs.
 | `!ssr <name or link>` | As set in Settings | Queues a song |
 | `!skip` | Mods and broadcaster | Skips the current song |
 
-The app only reads chat. It does not post replies; results show in its Activity list.
+When logged in, the app replies `@viewer added "Song" to the queue (#2)`. Refused requests
+are not announced; they show in the Activity list.
+
+Requests made at the same time all queue, in the order they were sent, and play one at a time.
+Each viewer is limited by **Songs per viewer** (2) and **Cooldown** (30 seconds).
 
 ## Build installers
 

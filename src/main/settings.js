@@ -15,8 +15,14 @@ const DEFAULTS = {
   spotifyClientId: '',
   youtubeApiKey: '',
   spotifyRefreshToken: '',
+  twitchClientId: '',
+  twitchRefreshToken: '',
+  chatReplies: true,
+  useClaude: false,
+  claudeModel: 'claude-opus-5-5',
+  anthropicApiKey: '',
 };
-const SECRETS = ['youtubeApiKey', 'spotifyRefreshToken'];
+const SECRETS = ['youtubeApiKey', 'spotifyRefreshToken', 'anthropicApiKey', 'twitchRefreshToken'];
 const NUMBERS = { maxPerUser: [1, 50], maxQueue: [1, 500], maxMinutes: [1, 600], cooldownSec: [0, 3600] };
 
 /** Settings stored in the app's user-data folder; secrets are encrypted by the OS keychain. */

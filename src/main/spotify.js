@@ -18,6 +18,15 @@ function judgePlayback(state, key, seen) {
   return { seen, finished: seen && state.progress_ms === 0 };
 }
 
+const toTrack = (track) => ({
+  provider: 'spotify',
+  key: track.id,
+  title: track.name,
+  artist: track.artists.map((a) => a.name).join(', '),
+  durationMs: track.duration_ms,
+  explicit: track.explicit,
+});
+
 class Spotify {
   /** store: { getClientId(), getRefreshToken(), setRefreshToken(t) } */
   constructor(store, redirectUri) {
@@ -109,19 +118,16 @@ class Spotify {
   }
 
   async resolve({ id, query }) {
-    const track = id
-      ? await this.request('GET', `/tracks/${id}`)
-      : (await this.request('GET', `/search?${new URLSearchParams({ type: 'track', limit: '1', q: query })}`))
-        .tracks.items[0];
+    if (id) return toTrack(await this.request('GET', `/tracks/${id}`));
+    const [track] = await this.search(query);
     if (!track) throw new Error(`nothing found on Spotify for "${query}"`);
-    return {
-      provider: 'spotify',
-      key: track.id,
-      title: track.name,
-      artist: track.artists.map((a) => a.name).join(', '),
-      durationMs: track.duration_ms,
-      explicit: track.explicit,
-    };
+    return track;
+  }
+
+  async search(query) {
+    const params = new URLSearchParams({ type: 'track', limit: '5', q: query });
+    const body = await this.request('GET', `/search?${params}`);
+    return body.tracks.items.filter(Boolean).map(toTrack);
   }
 
   async play(key) {

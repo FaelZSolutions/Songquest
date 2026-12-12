@@ -18,5 +18,13 @@ label input:not([type=checkbox]), label select { display: block; width: 100%; ma
 ol, ul { margin: 10px 0 0; padding-left: 22px; }
 li { margin-bottom: 6px; }
 li button { margin-left: 8px; }
-#logs { list-style: none; padding: 0; max-height: 220px; overflow: auto; font-size: 12px; color: #bbb; }
+#logs { list-style: none; padding: 0; max-height: 70vh; overflow: auto; font-size: 12px; color: #bbb; }
 #status { color: #999; }
+#open-settings { margin-left: auto; }
+dialog { background: #1b1b20; color: #eee; border: 1px solid #3a3a44; border-radius: 12px; width: 460px; max-height: 85vh; padding: 0; overflow: auto; }
+dialog::backdrop { background: rgba(0, 0, 0, 0.65); }
+dialog form { padding: 18px; }
+fieldset { border: 1px solid #2a2a30; border-radius: 8px; margin: 0 0 12px; padding: 10px 12px; }
+legend { font-weight: 600; padding: 0 4px; }
+.actions { position: sticky; bottom: 0; display: flex; justify-content: flex-end; gap: 8px; background: #1b1b20; padding: 10px 0; }
+button.plain { background: #26262d; border-color: #3a3a44; }

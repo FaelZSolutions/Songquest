@@ -3,7 +3,7 @@
 const $ = (id) => document.getElementById(id);
 const form = $('settings');
 let spotifyConnected = false;
-let formLoaded = false;
+let current = null; // latest state from the app
 
 function el(tag, text) {
   const node = document.createElement(tag);
@@ -19,12 +19,24 @@ function fillForm(settings) {
     if (field.type === 'checkbox') field.checked = settings[field.name];
     else field.value = settings[field.name];
   }
-  $('channel').value = settings.channel;
+  showAi();
+}
+
+// The AI fields only matter once AI search is ticked.
+function showAi() {
+  $('ai').hidden = !form.elements.useClaude.checked;
 }
 
 function render(state) {
-  if (!formLoaded) { fillForm(state.settings); formLoaded = true; }
+  if (!current) $('channel').value = state.settings.channel;
+  else if (current.settings.channel !== state.settings.channel) $('channel').value = state.settings.channel;
+  current = state;
+  $('twitch-login').textContent = state.twitchLoggedIn ? 'Log out of Twitch' : 'Log in with Twitch';
+  $('account').textContent = state.loginCode
+    ? `Approve the login in your browser. Code: ${state.loginCode} (twitch.tv/activate)`
+    : state.twitchLoggedIn ? `Logged in${state.twitchLogin ? ` as ${state.twitchLogin}` : ''}` : 'Log in to let the app reply in chat.';
   spotifyConnected = state.spotifyConnected;
+  if (state.loginCode) $('twitch-login').textContent = 'Cancel login';
   $('spotify').textContent = spotifyConnected ? 'Disconnect Spotify' : 'Connect Spotify';
   $('redirect').textContent = state.redirectUri;
   $('status').textContent = state.twitchStatus;
@@ -50,7 +62,22 @@ const save = () => {
 
 $('twitch').onsubmit = (e) => { e.preventDefault(); window.api.twitchConnect($('channel').value); };
 $('add').onsubmit = (e) => { e.preventDefault(); window.api.add($('song').value); $('song').value = ''; };
-form.onsubmit = (e) => { e.preventDefault(); save(); };
+// Opening refills the form, so Cancel or Escape really discards edits.
+const openSettings = () => {
+  if ($('dialog').open || !current) return;
+  fillForm(current.settings);
+  $('dialog').showModal();
+};
+$('open-settings').onclick = openSettings;
+window.api.onOpenSettings(openSettings);
+$('cancel').onclick = () => $('dialog').close();
+form.onsubmit = async (e) => { e.preventDefault(); await save(); $('dialog').close(); };
+$('twitch-login').onclick = async () => {
+  if (current.twitchLoggedIn || current.loginCode) return window.api.twitchLogout();
+  await save();
+  window.api.twitchLogin();
+};
+form.elements.useClaude.onchange = showAi;
 $('spotify').onclick = async () => {
   if (spotifyConnected) return window.api.spotifyDisconnect();
   await save();
