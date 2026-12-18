@@ -1,7 +1,8 @@
 'use strict';
 const Anthropic = require('@anthropic-ai/sdk');
 
-const MODELS = ['claude-opus-5-5', 'claude-haiku-5-5'];
+// The first one is the default.
+const MODELS = ['claude-haiku-5-5', 'claude-sonnet-5-5'];
 
 const INTERPRET = `You turn a Twitch viewer's song request into a search query for a music service.
 The request may be misspelled, use nicknames, quote lyrics, or describe the song ("that song from Shrek").
@@ -45,8 +46,8 @@ class Claude {
       system,
       messages: [{ role: 'user', content }],
       output_config: { effort: 'low', format: { type: 'json_schema', schema } },
-      // If Opus declines a request, let the API retry it on a fallback model.
-      ...(model === 'claude-opus-5-5' && { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' }),
+      // If Sonnet declines a request, let the API retry it on a fallback model.
+      ...(model === 'claude-sonnet-5-5' && { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' }),
     });
     if (response.stop_reason !== 'end_turn') throw new Error(`no answer (${response.stop_reason})`);
     return JSON.parse(response.content.find((b) => b.type === 'text').text);

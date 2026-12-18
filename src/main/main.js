@@ -14,6 +14,7 @@ const { Claude } = require('./claude');
 const { findTrack } = require('./find');
 const { TwitchAuth } = require('./twitch-auth');
 const { addedMessage, inOrder } = require('./reply');
+const { TWITCH_CLIENT_ID } = require('./config');
 
 // Fixed port: it is part of the Spotify redirect URI each user registers.
 const PORT = 8898;
@@ -41,7 +42,8 @@ let loginCode = '';
 const chat = new TwitchChat(() => twitch.credentials());
 const nextInLine = inOrder();
 const logs = [];
-let twitchStatus = 'Not connected';
+const NOT_CONNECTED = 'Not connected. Log in with Twitch in Settings.';
+let twitchStatus = NOT_CONNECTED;
 
 function send(channel, data) {
   if (win && !win.isDestroyed()) win.webContents.send(channel, data);
@@ -55,6 +57,7 @@ function publicState() {
     twitchLoggedIn: twitch.loggedIn,
     twitchLogin: twitch.login,
     loginCode,
+    builtInTwitch: !!TWITCH_CLIENT_ID,
     redirectUri: REDIRECT_URI,
     twitchStatus,
     current: queue.current,
@@ -124,8 +127,7 @@ async function twitchLogin() {
     const { login } = await twitch.credentials();
     loginCode = '';
     log(`Logged in to Twitch as ${login}`);
-    if (!settings.values.channel) settings.update({ channel: login });
-    chat.connect(settings.values.channel);
+    connectChat();
   } catch (err) {
     loginCode = '';
     log(err.message);
@@ -135,7 +137,19 @@ async function twitchLogin() {
 function twitchLogout() {
   twitch.logout();
   loginCode = '';
-  if (settings.values.channel) chat.connect(settings.values.channel);
+  connectChat();
+}
+
+/** Watches the chosen channel, or the logged-in user's own when none is set. */
+function connectChat() {
+  const channel = settings.values.channel || twitch.login;
+  if (channel) {
+    if (!settings.values.channel) settings.update({ channel });
+    chat.connect(channel);
+  } else {
+    chat.disconnect();
+    twitchStatus = NOT_CONNECTED;
+  }
   changed();
 }
 
@@ -211,12 +225,13 @@ function registerIpc() {
     const { spotifyRefreshToken, twitchRefreshToken, ...allowed } = patch;
     const oldClient = settings.values.spotifyClientId;
     const oldTwitch = settings.values.twitchClientId;
+    const oldChannel = settings.values.channel;
     settings.update(allowed);
     if (settings.values.spotifyClientId !== oldClient) spotify.disconnect();
     if (settings.values.twitchClientId !== oldTwitch) twitchLogout(); // tokens belong to the old app
+    else if (settings.values.channel !== oldChannel) connectChat();
     changed();
   });
-  handle('twitch-connect', (channel) => { settings.update({ channel }); chat.connect(channel); });
   handle('twitch-login', twitchLogin);
   handle('twitch-logout', twitchLogout);
   handle('spotify-connect', () => {
@@ -268,7 +283,7 @@ if (!app.requestSingleInstanceLock()) {
       setRefreshToken: (t) => settings.update({ spotifyRefreshToken: t }),
     }, REDIRECT_URI);
     twitch = new TwitchAuth({
-      getClientId: () => settings.values.twitchClientId,
+      getClientId: () => TWITCH_CLIENT_ID || settings.values.twitchClientId,
       getRefreshToken: () => settings.values.twitchRefreshToken,
       setRefreshToken: (t) => settings.update({ twitchRefreshToken: t }),
     });
@@ -285,7 +300,7 @@ if (!app.requestSingleInstanceLock()) {
     registerIpc();
     createMenu();
     createWindow();
-    if (settings.values.channel) chat.connect(settings.values.channel);
+    connectChat();
     // Twitch asks apps to check their token every hour.
     setInterval(() => twitch.credentials().catch((err) => log(err.message)), 3600000);
   });

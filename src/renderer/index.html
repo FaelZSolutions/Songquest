@@ -10,10 +10,6 @@
 <body>
   <header>
     <h1>Songquest</h1>
-    <form id="twitch">
-      <input id="channel" placeholder="Twitch channel name" autocomplete="off">
-      <button>Connect</button>
-    </form>
     <span id="status"></span>
     <button type="button" id="open-settings">⚙ Settings</button>
   </header>
@@ -43,10 +39,12 @@
     <form id="settings">
       <h2>Settings</h2>
       <fieldset>
-        <legend>Twitch bot</legend>
-        <label>Twitch Client ID <input name="twitchClientId" autocomplete="off"></label>
+        <legend>Twitch</legend>
+        <label id="client-id">Twitch Client ID <input name="twitchClientId" autocomplete="off"></label>
         <p id="account" class="hint"></p>
         <button type="button" id="twitch-login">Log in with Twitch</button>
+        <label>Channel to watch <input name="channel" autocomplete="off" placeholder="Your own channel"></label>
+        <p class="hint">Leave blank to use the account you log in with.</p>
         <label class="row"><input type="checkbox" name="chatReplies"> Reply in chat when a song is added</label>
       </fieldset>
       <fieldset>
@@ -66,11 +64,23 @@
       <fieldset>
         <legend>Music</legend>
         <label>Search song names on
-          <select name="provider"><option value="youtube">YouTube</option><option value="spotify">Spotify</option></select>
+          <select name="provider"><option value="spotify">Spotify</option><option value="youtube">YouTube</option></select>
         </label>
         <label>YouTube API key <input type="password" name="youtubeApiKey" autocomplete="off"></label>
         <label>Spotify Client ID <input name="spotifyClientId" autocomplete="off"></label>
-        <p class="hint">Spotify redirect URI: <code id="redirect"></code></p>
+        <details class="info">
+          <summary>ⓘ How to get a Spotify Client ID</summary>
+          <ol>
+            <li>Open the <a href="https://developer.spotify.com/dashboard" target="_blank">Spotify developer dashboard</a> and log in. You need Spotify Premium.</li>
+            <li>Press <b>Create app</b>.</li>
+            <li>Enter any name and description, for example "Songquest".</li>
+            <li>Under <b>Redirect URIs</b>, add exactly this and press <b>Add</b>:<br><code id="redirect"></code></li>
+            <li>Tick <b>Web API</b>, accept the terms and press <b>Save</b>.</li>
+            <li>Copy the <b>Client ID</b> from the app's page into the box above. You don't need the client secret.</li>
+            <li>Press <b>Connect Spotify</b> below and approve in your browser.</li>
+          </ol>
+          <p>Keep the Spotify app open while you stream.</p>
+        </details>
         <button type="button" id="spotify">Connect Spotify</button>
       </fieldset>
       <fieldset>
@@ -79,8 +89,8 @@
         <div id="ai" hidden>
           <label>Claude model
             <select name="claudeModel">
-              <option value="claude-opus-5-5">Opus 5.5 (most capable)</option>
-              <option value="claude-haiku-5-5">Haiku 5.5 (faster, much cheaper)</option>
+              <option value="claude-haiku-5-5">Haiku 5.5 (recommended: fast and cheap)</option>
+              <option value="claude-sonnet-5-5">Sonnet 5.5 (more capable, costs more)</option>
             </select>
           </label>
           <label>Anthropic API key <input type="password" name="anthropicApiKey" autocomplete="off"></label>

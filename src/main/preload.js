@@ -6,7 +6,6 @@ const invoke = (name) => (...args) => ipcRenderer.invoke(name, ...args);
 contextBridge.exposeInMainWorld('api', {
   getState: invoke('state'),
   save: invoke('save'),
-  twitchConnect: invoke('twitch-connect'),
   twitchLogin: invoke('twitch-login'),
   twitchLogout: invoke('twitch-logout'),
   spotifyConnect: invoke('spotify-connect'),

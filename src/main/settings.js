@@ -2,10 +2,11 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { app, safeStorage } = require('electron');
+const { MODELS } = require('./claude');
 
 const DEFAULTS = {
   channel: '',
-  provider: 'youtube',
+  provider: 'spotify',
   whoCanRequest: 'everyone',
   maxPerUser: 2,
   maxQueue: 50,
@@ -19,7 +20,7 @@ const DEFAULTS = {
   twitchRefreshToken: '',
   chatReplies: true,
   useClaude: false,
-  claudeModel: 'claude-opus-5-5',
+  claudeModel: MODELS[0],
   anthropicApiKey: '',
 };
 const SECRETS = ['youtubeApiKey', 'spotifyRefreshToken', 'anthropicApiKey', 'twitchRefreshToken'];
@@ -39,6 +40,8 @@ class Settings {
         try { this.values[key] = safeStorage.decryptString(Buffer.from(saved[key], 'base64')); } catch { /* re-enter */ }
       }
     }
+    // A model saved by an older version may no longer be offered.
+    if (!MODELS.includes(this.values.claudeModel)) this.values.claudeModel = DEFAULTS.claudeModel;
   }
 
   update(patch) {

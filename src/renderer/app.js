@@ -28,13 +28,14 @@ function showAi() {
 }
 
 function render(state) {
-  if (!current) $('channel').value = state.settings.channel;
-  else if (current.settings.channel !== state.settings.channel) $('channel').value = state.settings.channel;
+  // Logging in can fill in the channel while Settings is open.
+  if (current && current.settings.channel !== state.settings.channel) form.elements.channel.value = state.settings.channel;
   current = state;
+  $('client-id').hidden = state.builtInTwitch;
   $('twitch-login').textContent = state.twitchLoggedIn ? 'Log out of Twitch' : 'Log in with Twitch';
   $('account').textContent = state.loginCode
     ? `Approve the login in your browser. Code: ${state.loginCode} (twitch.tv/activate)`
-    : state.twitchLoggedIn ? `Logged in${state.twitchLogin ? ` as ${state.twitchLogin}` : ''}` : 'Log in to let the app reply in chat.';
+    : state.twitchLoggedIn ? `Logged in${state.twitchLogin ? ` as ${state.twitchLogin}` : ''}` : 'Log in to watch your chat and reply in it.';
   spotifyConnected = state.spotifyConnected;
   if (state.loginCode) $('twitch-login').textContent = 'Cancel login';
   $('spotify').textContent = spotifyConnected ? 'Disconnect Spotify' : 'Connect Spotify';
@@ -60,7 +61,6 @@ const save = () => {
   return window.api.save(patch);
 };
 
-$('twitch').onsubmit = (e) => { e.preventDefault(); window.api.twitchConnect($('channel').value); };
 $('add').onsubmit = (e) => { e.preventDefault(); window.api.add($('song').value); $('song').value = ''; };
 // Opening refills the form, so Cancel or Escape really discards edits.
 const openSettings = () => {

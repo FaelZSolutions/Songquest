@@ -43,21 +43,21 @@ class Spotify {
     const clientId = this.store.getClientId();
     if (!clientId) throw new Error('Enter your Spotify Client ID first');
     this.verifier = crypto.randomBytes(64).toString('base64url');
-    this.state = crypto.randomBytes(16).toString('hex');
+    this.oauthState = crypto.randomBytes(16).toString('hex');
     return `${ACCOUNTS}/authorize?${new URLSearchParams({
       client_id: clientId,
       response_type: 'code',
       redirect_uri: this.redirectUri,
       scope: SCOPES,
-      state: this.state,
+      state: this.oauthState,
       code_challenge_method: 'S256',
       code_challenge: crypto.createHash('sha256').update(this.verifier).digest('base64url'),
     })}`;
   }
 
   async finishAuth(params) {
-    if (!this.state || params.get('state') !== this.state) throw new Error('Login expired, try Connect again');
-    this.state = null;
+    if (!this.oauthState || params.get('state') !== this.oauthState) throw new Error('Login expired, try Connect again');
+    this.oauthState = null;
     const code = params.get('code');
     if (!code) throw new Error(`Spotify refused: ${params.get('error')}`);
     await this.token({

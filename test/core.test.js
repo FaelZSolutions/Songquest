@@ -69,6 +69,16 @@ test('detects the end of a Spotify track', () => {
   assert.strictEqual(judgePlayback(state(true, 100, 'old'), 'x', false).finished, false);
 });
 
+test('Spotify can still read playback after connecting', async () => {
+  const { Spotify } = require('../src/main/spotify');
+  const sp = new Spotify({ getClientId: () => 'id' }, 'http://127.0.0.1/cb');
+  sp.token = async () => {};
+  const url = new URL(sp.authUrl());
+  assert.strictEqual(typeof sp.state, 'function');
+  await sp.finishAuth(new URLSearchParams({ state: url.searchParams.get('state'), code: 'c' }));
+  assert.strictEqual(typeof sp.state, 'function');
+});
+
 test('plays songs in order and ignores stale player events', async () => {
   const q = new SongQueue(() => ({ ...settings, maxPerUser: 9 }));
   const sent = [];
@@ -113,14 +123,14 @@ test('builds valid Claude requests and rejects bad answers', async () => {
     sent.push(body);
     return { stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify(reply) }] };
   } } } };
-  let model = 'claude-opus-5-5';
+  let model = 'claude-sonnet-5-5';
   const claude = new Claude(() => ({ claudeModel: model }), client);
   assert.strictEqual(await claude.interpret('shrek'), 'all star');
   assert.strictEqual(sent[0].fallbacks, 'default');
-  model = 'claude-haiku-5-5';
+  model = 'no-longer-offered';
   reply = { best: 7 };
   await assert.rejects(claude.pick('shrek', results), /does not exist/);
-  assert.strictEqual(sent[1].model, 'claude-haiku-5-5');
+  assert.strictEqual(sent[1].model, 'claude-haiku-5-5'); // the default
   assert.strictEqual(sent[1].fallbacks, undefined);
 });
 

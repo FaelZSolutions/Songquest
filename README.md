@@ -10,28 +10,25 @@ the song is queued and played through YouTube (inside the app) or Spotify.
 
 ## Set up
 
-**Twitch:** type your channel name and press Connect. No login or key is needed.
+**Twitch:** open **Settings** and press **Log in with Twitch**. The app then watches your channel.
+To only read chat, or to watch another channel (for a bot account), enter it under **Channel to watch**.
 
 All other options are under **Settings** (the gear button, or Cmd/Ctrl + `,`).
 
 **Chat replies** (optional): the app can answer a request with the song it queued.
 
-1. In the [Twitch developer console](https://dev.twitch.tv/console/apps), register an application.
-   Set **Client Type** to **Public** and the OAuth Redirect URL to `http://localhost`.
-2. Paste its Client ID into Settings, then press **Log in with Twitch** and approve in the browser.
+Press **Log in with Twitch** in Settings, then **Authorize** in the browser window that opens.
+
+**For whoever builds the app (once):** register an application in the
+[Twitch developer console](https://dev.twitch.tv/console/apps) with **Client Type: Public** and OAuth
+Redirect URL `http://localhost`, and put its Client ID in `src/main/config.js`. If that is left empty,
+Settings asks each user for their own Client ID instead.
 
 Replies are sent from the account you log in with. Log in with a separate bot account if
 you don't want them under your own name. Twitch ends the login after 30 days without use.
 
-**YouTube:** YouTube links work with no setup. To search by song name:
-
-1. In [Google Cloud Console](https://console.cloud.google.com/), create a project.
-2. Enable **YouTube Data API v3**.
-3. Create an API key and paste it into Settings, then Save.
-
-Google's default free quota allows only about 100 searches a day.
-
-**Spotify** (needs Premium):
+**Spotify** (the default for song names; needs Premium). The same steps are in Settings under
+**How to get a Spotify Client ID**:
 
 1. In the [Spotify developer dashboard](https://developer.spotify.com/dashboard), create an app and select **Web API**.
 2. Add the redirect URI `http://127.0.0.1:8898/callback`.
@@ -41,6 +38,14 @@ Google's default free quota allows only about 100 searches a day.
 Spotify requests take over whatever Spotify is currently playing.
 Turn off Autoplay in Spotify to avoid a moment of other music between songs.
 
+**YouTube:** YouTube links work with no setup. To search by song name:
+
+1. In [Google Cloud Console](https://console.cloud.google.com/), create a project.
+2. Enable **YouTube Data API v3**.
+3. Create an API key and paste it into Settings, then Save.
+
+Google's default free quota allows only about 100 searches a day.
+
 **Claude** (optional, billed to your Anthropic account):
 
 Claude turns loose requests ("that song from Shrek", misspellings, lyrics) into a proper search,
@@ -48,6 +53,7 @@ then picks the best of up to five results, avoiding covers and hour-long loops.
 
 1. Sign in with `ant auth login`, or create an API key in the [Claude Console](https://platform.claude.com/) and paste it into Settings.
 2. In Settings, tick **Enable AI search (Claude)**, choose a model, and Save. It is off by default.
+   Haiku 5.5 is the default and recommended; Sonnet 5.5 is more capable and costs more.
 
 Each song-name request makes two Claude calls; links skip Claude. If Claude is unreachable,
 the app uses plain search. Only the request text and result titles are sent, not viewer names.

@@ -28,3 +28,11 @@ fieldset { border: 1px solid #2a2a30; border-radius: 8px; margin: 0 0 12px; padd
 legend { font-weight: 600; padding: 0 4px; }
 .actions { position: sticky; bottom: 0; display: flex; justify-content: flex-end; gap: 8px; background: #1b1b20; padding: 10px 0; }
 button.plain { background: #26262d; border-color: #3a3a44; }
+/* Without this, "display: block" on labels beats the hidden attribute. */
+[hidden] { display: none !important; }
+.info { margin-bottom: 10px; }
+.info summary { display: inline-block; cursor: pointer; background: #26262d; border: 1px solid #3a3a44; border-radius: 6px; padding: 4px 10px; font-size: 12px; list-style: none; }
+.info summary::-webkit-details-marker { display: none; }
+.info ol, .info p { font-size: 12px; color: #bbb; user-select: text; }
+.info code { word-break: break-all; color: #eee; }
+.info a { color: #b79cff; }
