@@ -41,7 +41,8 @@ function render(state) {
   $('spotify').textContent = spotifyConnected ? 'Disconnect Spotify' : 'Connect Spotify';
   $('redirect').textContent = state.redirectUri;
   $('status').textContent = state.twitchStatus;
-  $('now').textContent = state.current ? `${state.paused ? '⏸ ' : ''}${describe(state.current)}` : 'Nothing yet';
+  $('now').textContent = state.current ? `${state.paused ? '⏸ ' : ''}${describe(state.current)}`
+    : state.waiting ? `Next request plays after "${state.waiting}"` : 'Nothing yet';
   $('queue').replaceChildren(...state.queue.map((song) => {
     const li = el('li', describe(song));
     const remove = el('button', '✕');

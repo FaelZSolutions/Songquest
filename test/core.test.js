@@ -85,9 +85,10 @@ test('plays songs in order and ignores stale player events', async () => {
   const player = new Player({ queue: q, spotify: {}, sendYouTube: (c) => sent.push(c), log() {}, changed() {} });
   const first = q.add(track('a'), user('bob')).item;
   q.add(track('b'), user('bob'));
-  player.kick();
+  await player.kick();
   player.youtubeEvent({ id: first.id, type: 'ended' }, 1e9);
   player.youtubeEvent({ id: first.id, type: 'ended' }, 1e9);
+  await player.chain;
   assert.strictEqual(q.current.key, 'b');
   assert.deepStrictEqual(sent.filter((c) => c.action === 'load').map((c) => c.key), ['a', 'b']);
 });

@@ -146,6 +146,8 @@ class Spotify {
   }
 
   state() { return this.request('GET', '/me/player'); }
+  enqueue(key) { return this.request('POST', `/me/player/queue?${new URLSearchParams({ uri: `spotify:track:${key}` })}`); }
+  skip() { return this.request('POST', '/me/player/next'); }
   pause() { return this.request('PUT', '/me/player/pause'); }
   resume() { return this.request('PUT', '/me/player/play'); }
 }

@@ -68,6 +68,11 @@ the app uses plain search. Only the request text and result titles are sent, not
 When logged in, the app replies `@viewer added "Song" to the queue (#2)`. Refused requests
 are not announced; they show in the Activity list.
 
+Requests never cut off a song you are playing in Spotify. A request waits for the current Spotify song to end.
+A Spotify request is added to Spotify's own queue, so Spotify returns to your playlist afterwards. A YouTube
+request pauses Spotify as the song ends, and Spotify resumes when the request finishes.
+If Spotify isn't playing, the request starts straight away. **Skip** plays the next request immediately.
+
 Requests made at the same time all queue, in the order they were sent, and play one at a time.
 Each viewer is limited by **Songs per viewer** (2) and **Cooldown** (30 seconds).
 

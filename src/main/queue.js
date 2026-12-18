@@ -58,17 +58,20 @@ class SongQueue {
     return null;
   }
 
-  advance() {
-    this.current = this.items.shift() || null;
-    return this.current;
+  /** Makes a queued request (the first by default) the current one. */
+  advance(item = this.items[0] || null) {
+    this.items = this.items.filter((i) => i !== item);
+    this.current = item;
+    return item;
   }
 
   remove(id) {
     this.items = this.items.filter((i) => i.id !== id);
   }
 
-  clear() {
-    this.items = [];
+  /** Empties the queue, except for a request that can no longer be taken back. */
+  clear(keep) {
+    this.items = this.items.filter((i) => i === keep);
   }
 }
 

@@ -63,6 +63,7 @@ function publicState() {
     current: queue.current,
     queue: queue.items,
     paused: player.paused,
+    waiting: player.waiting,
     logs,
   };
 }
@@ -89,8 +90,8 @@ async function handleRequest(arg, user) {
     const { item, error } = queue.add(track, user);
     if (error) return log(`${user.name}: ${error}`);
     log(`${user.name} added "${item.title}"`);
+    await player.kick();
     announce(item, user);
-    player.kick();
   } catch (err) {
     log(`${user.name}: ${err.message}`);
   }
@@ -98,7 +99,7 @@ async function handleRequest(arg, user) {
 
 function announce(item, user) {
   if (!settings.values.chatReplies || !user.login) return; // no login: added inside the app
-  const position = queue.current ? queue.items.indexOf(item) + 1 : 0;
+  const position = queue.current === item ? 0 : queue.items.indexOf(item) + 1;
   chat.say(addedMessage(item, position), user.id);
 }
 
@@ -243,8 +244,12 @@ function registerIpc() {
   }));
   handle('toggle', () => player.toggle());
   handle('skip', () => player.next());
-  handle('remove', (id) => { queue.remove(id); changed(); });
-  handle('clear', () => { queue.clear(); changed(); });
+  handle('remove', (id) => {
+    if (player.pending?.id === id) return log('That song is already queued in Spotify');
+    queue.remove(id);
+    changed();
+  });
+  handle('clear', () => { queue.clear(player.pending); changed(); });
   handle('youtube-event', (event) => player.youtubeEvent(event, settings.values.maxMinutes * 60000));
 }
 
