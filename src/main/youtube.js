@@ -1,5 +1,7 @@
 'use strict';
 
+const { NotFound } = require('./errors');
+
 const API = 'https://www.googleapis.com/youtube/v3';
 
 /** ISO 8601 duration ("PT3M25S") to milliseconds. */
@@ -29,6 +31,10 @@ class YouTube {
     this.cache = new Map(); // repeat searches would waste daily quota
   }
 
+  get name() { return 'YouTube'; }
+
+  get ready() { return !!this.getKey(); }
+
   async api(path, params) {
     const res = await fetch(`${API}/${path}?${new URLSearchParams({ ...params, key: this.getKey() })}`, {
       signal: AbortSignal.timeout(10000),
@@ -45,7 +51,7 @@ class YouTube {
   async resolve({ id, query }) {
     if (id) return this.byId(id);
     const [track] = await this.search(query);
-    if (!track) throw new Error(`nothing found on YouTube for "${query}"`);
+    if (!track) throw new NotFound(`nothing found on YouTube for "${query}"`);
     return track;
   }
 

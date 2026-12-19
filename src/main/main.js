@@ -3,7 +3,7 @@ const fs = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
 const { app, BrowserWindow, ipcMain, shell, dialog, Menu } = require('electron');
-const { parseCommand, parseRequest } = require('./command');
+const { parseRequest, route } = require('./command');
 const { TwitchChat } = require('./twitch');
 const { SongQueue } = require('./queue');
 const { YouTube } = require('./youtube');
@@ -105,12 +105,16 @@ function announce(item, user) {
 
 async function lookUp(arg, user) {
   const request = parseRequest(arg);
-  const provider = request.provider || settings.values.provider;
-  const source = provider === 'spotify' ? spotify : youtube;
-  const { useClaude, allowExplicit, maxMinutes } = settings.values;
-  // Links already name the exact song, so only song names go through Claude.
-  return request.id ? await source.resolve(request) : await findTrack({
-    source,
+  const { provider, useClaude, allowExplicit, maxMinutes } = settings.values;
+  const byName = { spotify, youtube };
+  // A link names the exact song on its own service.
+  if (request.id) return byName[request.provider].resolve(request);
+  // Try the chosen service first, then the other one if it is set up. If neither is,
+  // use the chosen one so its error says what is missing.
+  const both = provider === 'spotify' ? [spotify, youtube] : [youtube, spotify];
+  const ready = both.filter((s) => s.ready);
+  return findTrack({
+    sources: ready.length ? ready : [both[0]],
     query: request.query,
     claude: useClaude ? claude : null,
     allowed: (t) => user.broadcaster || (t.durationMs <= maxMinutes * 60000 && (allowExplicit || !t.explicit)),
@@ -173,10 +177,10 @@ function createMenu() {
 chat.on('problem', log);
 chat.on('status', (status) => { twitchStatus = status; changed(); });
 chat.on('message', (msg) => {
-  const command = parseCommand(msg.text);
-  if (!command) return;
-  if (command.name === 'ssr') handleRequest(command.arg, msg);
-  else if (command.name === 'skip' && msg.mod && queue.current) {
+  const { requestCommand, skipCommand } = settings.values;
+  const command = route(msg, { request: requestCommand, skip: skipCommand });
+  if (command?.type === 'request') handleRequest(command.arg, msg);
+  else if (command?.type === 'skip' && queue.current) {
     log(`${msg.name} skipped "${queue.current.title}"`);
     player.next();
   }

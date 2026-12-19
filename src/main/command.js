@@ -17,4 +17,31 @@ function parseRequest(arg) {
   return { provider: null, query: arg.slice(0, 150) };
 }
 
-module.exports = { parseCommand, parseRequest };
+const WORD = /^[\p{L}\p{N}_]{1,25}$/u;
+
+/** "!Play " becomes "play"; anything that is not a single word becomes the fallback. */
+function cleanCommand(value, fallback) {
+  const word = String(value).trim().replace(/^!+/, '').toLowerCase();
+  return WORD.test(word) ? word : fallback;
+}
+
+/** The two commands must differ, or a mod's skip would be read as a song request. */
+function separateCommands(values, defaults) {
+  if (values.skipCommand !== values.requestCommand) return;
+  values.skipCommand = defaults.skipCommand;
+  if (values.skipCommand === values.requestCommand) values.requestCommand = defaults.requestCommand;
+}
+
+/**
+ * Decides what a chat message asks for: { type: 'request', arg }, { type: 'skip' } or null.
+ * Only mods (and the broadcaster) can skip.
+ */
+function route(msg, names) {
+  const command = parseCommand(msg.text);
+  if (!command) return null;
+  if (command.name === names.request) return { type: 'request', arg: command.arg };
+  if (command.name === names.skip && msg.mod) return { type: 'skip' };
+  return null;
+}
+
+module.exports = { parseCommand, parseRequest, route, cleanCommand, separateCommands };

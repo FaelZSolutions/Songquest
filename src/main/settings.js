@@ -3,10 +3,13 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { app, safeStorage } = require('electron');
 const { MODELS } = require('./claude');
+const { cleanCommand, separateCommands } = require('./command');
 
 const DEFAULTS = {
   channel: '',
   provider: 'spotify',
+  requestCommand: 'ssr',
+  skipCommand: 'skip',
   whoCanRequest: 'everyone',
   maxPerUser: 2,
   maxQueue: 50,
@@ -51,9 +54,12 @@ class Settings {
         const [min, max] = NUMBERS[key];
         const n = Math.round(Number(value));
         this.values[key] = Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : DEFAULTS[key];
+      } else if (key.endsWith('Command')) {
+        this.values[key] = cleanCommand(value, DEFAULTS[key]);
       } else if (typeof DEFAULTS[key] === 'boolean') this.values[key] = !!value;
       else this.values[key] = String(value).trim();
     }
+    separateCommands(this.values, DEFAULTS);
     const out = { ...this.values };
     for (const key of SECRETS) {
       out[key] = out[key] && safeStorage.isEncryptionAvailable()

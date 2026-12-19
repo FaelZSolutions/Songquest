@@ -65,6 +65,11 @@ the app uses plain search. Only the request text and result titles are sent, not
 | `!ssr <name or link>` | As set in Settings | Queues a song |
 | `!skip` | Mods and broadcaster | Skips the current song |
 
+Both words can be renamed in Settings (type them without the `!`).
+
+If a song name isn't found on the service you chose (or, with AI search on, nothing there matches well),
+Songquest tries the other one, provided it is set up. Links always use their own service.
+
 When logged in, the app replies `@viewer added "Song" to the queue (#2)`. Refused requests
 are not announced; they show in the Activity list.
 

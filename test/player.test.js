@@ -28,7 +28,7 @@ function setup(t) {
   const queue = new SongQueue(() => settings);
   const sent = [];
   const logs = [];
-  const player = new Player({ queue, spotify, sendYouTube: (m) => sent.push(m), log: (m) => logs.push(m), changed() {}, pollMs: 10 });
+  const player = new Player({ queue, spotify, sendYouTube: (m) => sent.push(m), log: (m) => logs.push(m), changed() {}, pollMs: 10, settleMs: 0 });
   t.after(() => clearTimeout(player.timer));
   const names = () => calls.map((c) => c[0]);
   const request = async (provider, key) => {
@@ -195,4 +195,25 @@ test('clearing the queue keeps a song already in Spotify\'s queue', async (t) =>
   await player.step();
   queue.clear(player.pending);
   assert.deepStrictEqual(queue.items, [item]);
+});
+
+test('after YouTube, a queued Spotify request is enqueued, given a moment to settle, then skipped to', async (t) => {
+  const { calls, spotify, queue, player, request } = setup(t);
+  player.settleMs = 50;
+  const at = {};
+  for (const name of ['enqueue', 'skip']) {
+    const record = spotify[name];
+    spotify[name] = async (key) => { at[name] = Date.now(); return record(key); };
+  }
+  spotify.now = playing('playlist1', 180000);
+  await request('youtube', 'YT');
+  await request('spotify', 'REQ');
+  spotify.now = playing('playlist1', 800);
+  await player.step(); // Spotify paused, YouTube started
+  spotify.now = { ...spotify.now, is_playing: false };
+  player.youtubeEvent({ id: queue.current.id, type: 'ended' }, 1e9);
+  await player.chain;
+  assert.deepStrictEqual(calls.map((c) => c[0]), ['pause', 'enqueue', 'skip', 'resume']);
+  assert.ok(at.skip - at.enqueue >= 45, 'skip waited for Spotify to apply the queue change');
+  assert.strictEqual(queue.current.key, 'REQ');
 });

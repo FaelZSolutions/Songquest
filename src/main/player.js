@@ -17,8 +17,8 @@ const isTrack = (item, key) => item.id === key || item.linked_from?.id === key;
  * YouTube plays in the app window, which reports back through youtubeEvent().
  */
 class Player {
-  constructor({ queue, spotify, sendYouTube, log, changed, pollMs = 2000 }) {
-    Object.assign(this, { queue, spotify, sendYouTube, log, changed, pollMs });
+  constructor({ queue, spotify, sendYouTube, log, changed, pollMs = 2000, settleMs = 800 }) {
+    Object.assign(this, { queue, spotify, sendYouTube, log, changed, pollMs, settleMs });
     this.paused = false;
     this.waiting = ''; // the Spotify song being waited out, for display
     this.pending = null; // request already in Spotify's queue
@@ -169,6 +169,8 @@ class Player {
         if (this.pending !== item) {
           await this.spotify.enqueue(item.key);
           this.pending = item; // so a retry does not queue it twice
+          // Spotify applies a queue change a moment later; skipping too soon plays the playlist.
+          await new Promise((resolve) => setTimeout(resolve, this.settleMs));
         }
         await this.spotify.skip();
         if (!playing) await this.spotify.resume();

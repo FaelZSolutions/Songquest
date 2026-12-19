@@ -1,7 +1,8 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');
-const { parseCommand, parseRequest } = require('../src/main/command');
+const { parseCommand, parseRequest, route, cleanCommand, separateCommands } = require('../src/main/command');
+const { NotFound } = require('../src/main/errors');
 const { parseLine, toMessage } = require('../src/main/twitch');
 const { SongQueue } = require('../src/main/queue');
 const { parseDuration } = require('../src/main/youtube');
@@ -97,9 +98,9 @@ const { findTrack } = require('../src/main/find');
 const { Claude } = require('../src/main/claude');
 
 const results = [track('loop', { durationMs: 3600000 }), track('cover'), track('official')];
-const source = { resolve: async () => track('plain'), search: async () => results };
-const find = (claude) => findTrack({
-  source, claude, query: 'shrek song', allowed: (t) => t.durationMs < 600000, note() {},
+const named = (name, found, resolved) => ({ name, search: async () => found, resolve: async () => resolved || found[0] });
+const find = (claude, sources = [named('YouTube', results, track('plain'))]) => findTrack({
+  sources, claude, query: 'shrek song', allowed: (t) => t.durationMs < 600000, note() {},
 });
 
 test('Claude picks among acceptable results only', async () => {
@@ -115,6 +116,21 @@ test('falls back to plain search when Claude fails', async () => {
   assert.strictEqual((await find({ interpret: fail })).key, 'plain');
   assert.strictEqual((await find({ interpret: async () => 'x', pick: fail })).key, 'cover');
   await assert.rejects(find({ interpret: async () => 'x', pick: async () => -1 }), /no good match/);
+});
+
+test('tries the other service when the first has nothing or no good match', async () => {
+  const empty = { ...named('Spotify', []), resolve: async () => { throw new NotFound('nothing found'); } };
+  const other = named('YouTube', [track('yt')]);
+  assert.strictEqual((await find(null, [empty, other])).key, 'yt');
+  const claude = { interpret: async () => 'x', pick: async (_q, t) => (t[0].key === 'sp' ? -1 : 0) };
+  assert.strictEqual((await find(claude, [named('Spotify', [track('sp')]), other])).key, 'yt');
+  assert.strictEqual((await find(claude, [named('Spotify', []), other])).key, 'yt');
+  await assert.rejects(find(claude, [named('Spotify', [track('sp')])]), /no good match on Spotify/);
+});
+
+test('a broken service is reported, not skipped over', async () => {
+  const broken = { ...named('Spotify', []), resolve: async () => { throw new Error('Spotify: 429'); } };
+  await assert.rejects(find(null, [broken, named('YouTube', [track('yt')])]), /429/);
 });
 
 test('builds valid Claude requests and rejects bad answers', async () => {
@@ -189,4 +205,27 @@ test('logs in with a device code and refreshes an expired token', async () => {
   replies.push([400, { message: 'Invalid refresh token' }]);
   await assert.rejects(auth.credentials(), /log in again/);
   assert.strictEqual(auth.loggedIn, false);
+});
+
+test('routes chat commands, letting only mods skip', () => {
+  const names = { request: 'play', skip: 'next' };
+  assert.deepStrictEqual(route({ text: '!play a b' }, names), { type: 'request', arg: 'a b' });
+  assert.strictEqual(route({ text: '!ssr a b' }, names), null); // the default name no longer works once renamed
+  assert.deepStrictEqual(route({ text: '!next', mod: true }, names), { type: 'skip' });
+  assert.strictEqual(route({ text: '!next', mod: false }, names), null);
+  assert.strictEqual(route({ text: 'hello', mod: true }, names), null);
+});
+
+test('cleans command words and keeps the two commands different', () => {
+  assert.strictEqual(cleanCommand(' !Play ', 'ssr'), 'play');
+  assert.strictEqual(cleanCommand('canción', 'ssr'), 'canción');
+  assert.strictEqual(cleanCommand('two words', 'ssr'), 'ssr');
+  assert.strictEqual(cleanCommand('', 'ssr'), 'ssr');
+  const defaults = { requestCommand: 'ssr', skipCommand: 'skip' };
+  const same = { requestCommand: 'next', skipCommand: 'next' };
+  separateCommands(same, defaults);
+  assert.deepStrictEqual(same, { requestCommand: 'next', skipCommand: 'skip' });
+  const clash = { requestCommand: 'skip', skipCommand: 'skip' };
+  separateCommands(clash, defaults);
+  assert.deepStrictEqual(clash, { requestCommand: 'ssr', skipCommand: 'skip' });
 });

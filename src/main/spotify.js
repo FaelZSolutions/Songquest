@@ -1,5 +1,6 @@
 'use strict';
 const crypto = require('node:crypto');
+const { NotFound } = require('./errors');
 
 const ACCOUNTS = 'https://accounts.spotify.com';
 const API = 'https://api.spotify.com/v1';
@@ -34,6 +35,10 @@ class Spotify {
     this.redirectUri = redirectUri;
     this.access = null;
   }
+
+  get name() { return 'Spotify'; }
+
+  get ready() { return this.connected; }
 
   get connected() {
     return !!this.store.getRefreshToken();
@@ -120,7 +125,7 @@ class Spotify {
   async resolve({ id, query }) {
     if (id) return toTrack(await this.request('GET', `/tracks/${id}`));
     const [track] = await this.search(query);
-    if (!track) throw new Error(`nothing found on Spotify for "${query}"`);
+    if (!track) throw new NotFound(`nothing found on Spotify for "${query}"`);
     return track;
   }
 
