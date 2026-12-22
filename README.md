@@ -3,6 +3,24 @@
 A macOS and Windows app. Viewers type `!ssr <song name or link>` in Twitch chat and
 the song is queued and played through YouTube (inside the app) or Spotify.
 
+## Download
+
+**[Download the latest release](https://github.com/FaelZSolutions/Songquest/releases/latest)**
+
+| Your computer | Get this file |
+|---|---|
+| Mac with Apple Silicon (M1 or newer) | `Songquest-…-arm64.dmg` |
+| Windows, 64-bit | `Songquest-…-win.zip` |
+
+**Mac:** open the `.dmg` and drag Songquest to Applications. The app is not notarized by Apple, so the first
+time macOS will refuse to open it: go to System Settings → Privacy & Security, scroll down and press
+**Open Anyway**. If that does not help, run `xattr -dr com.apple.quarantine /Applications/Songquest.app` in Terminal.
+
+**Windows:** unzip the file anywhere and run `Songquest.exe`. If Windows says it protected your PC,
+press **More info**, then **Run anyway**. The Windows build has not been tested on a Windows PC yet.
+
+Intel Macs are not covered by the download; build it yourself with the steps below.
+
 ## Run it
 
     npm install
